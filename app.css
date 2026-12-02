@@ -401,3 +401,10 @@ main { padding-bottom: 90px; }
 .semn.rau { background: var(--rau-fond); color: var(--rau); }
 .mesaj-feed.nou { border-color: var(--lime); }
 .nou-et { color: var(--accent); }
+
+/* 02.12.2026: relogarea Claude si banda de sus cand Remote Control nu merge */
+.banda-mac { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.banda-mac .buton { flex: none; }
+.pasi { margin: 6px 0 4px 20px; padding: 0; display: grid; gap: 6px; font-size: 14.5px; }
+a.buton { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.cod-logare { min-height: 76px; margin-top: 10px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }

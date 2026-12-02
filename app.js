@@ -536,7 +536,7 @@ async function vedereAzi(id, fortat) {
   if (s.mesaj_zi) h += '<details><summary>Mesajul zilei, întreg</summary><div class="card pre mesaj-feed">' + esc(s.mesaj_zi) + '</div></details>';
 
   h += '<div class="sectiune"><h2>Sistemul</h2></div><div class="card" id="sistem"><span class="mic">Verific…</span></div>';
-  main().innerHTML = bandaOffline() + h;
+  main().innerHTML = bandaOffline() + '<div id="banda-mac"></div>' + h;
   legaButoanePropuneri(main(), lista.concat(s.amanate || []));
   $$('[data-anuleaza]').forEach((b) => { b.onclick = () => confirmaAnulare(aplicate[Number(b.dataset.anuleaza)]); });
   incarcaSistem();
@@ -561,15 +561,136 @@ async function incarcaSistem() {
   try {
     const x = await api('/api/sistem');
     const rand = (ok, t, d) => '<li><span class="semn ' + (ok ? 'ok' : 'rau') + '">' + (ok ? '✓' : '!') + '</span><span><b>' + esc(t) + '</b>' + (d ? '<small>' + esc(d) + '</small>' : '') + '</span></li>';
-    el.innerHTML = '<ul class="sistem">' +
+    let h = '<ul class="sistem">' +
       rand(true, 'Mac-ul și tunelul', 'răspund acum') +
       rand(!!x.punte_whatsapp, 'Puntea WhatsApp', x.punte_whatsapp ? 'pornită' : 'oprită: automatizările nu-ți pot scrie') +
       rand(!!x.pilot_actualizat && (Date.now() - new Date(x.pilot_actualizat)) < 30 * 3600e3, 'Pilotul', x.pilot_actualizat ? 'ultima rulare ' + ora(x.pilot_actualizat) : 'nu știu când a rulat') +
       rand(x.kill_switch === 'ON', 'Comutatorul pilotului', x.kill_switch || '—') +
-      (x.ultimul_mesaj ? rand(true, 'Ultimul mesaj al automatizărilor', ora(x.ultimul_mesaj)) : '') + '</ul>';
+      (x.ultimul_mesaj ? rand(true, 'Ultimul mesaj al automatizărilor', ora(x.ultimul_mesaj)) : '');
+    const m = x.mac_detalii;
+    let banda = '';
+    if (m) {
+      const lt = m.logare_terminal || {};
+      const rc = m.remote_control || {};
+      const la = m.logare_aplicatie || {};
+      const valabila = !!lt.expira && !lt.expirata;
+      const curand = valabila && lt.zile !== null && lt.zile < 5;
+      h += rand(valabila && !curand, 'Logarea Claude pentru Remote Control',
+        !lt.expira ? 'nu găsesc data de expirare' :
+          lt.expirata ? 'expirată din ' + ora(lt.expira) + ': sesiunile noi de pe telefon și laptop pică' :
+            'valabilă până ' + ora(lt.expira) + (curand ? ' (mai are ' + String(lt.zile).replace('.', ',') + ' zile)' : ''));
+      h += rand(rc.ruleaza && rc.conectat && valabila, 'Remote Control (MacBook-SafeAds)',
+        !rc.ruleaza ? 'serviciul e oprit' :
+          (rc.stare || 'stare necunoscută') + (rc.sesiuni ? ' · sesiuni ' + rc.sesiuni : '') + (valabila ? '' : ' · sesiunile noi pică până la relogare'));
+      h += rand(la.ok, 'Logarea aplicației Claude', la.ok ? 'în regulă' : 'cere Sign in la Mac (semnal din ' + (la.semnal || '?') + ')');
+      h += '</ul><div class="butoane"><button class="buton mic-b' + (valabila && !curand ? '' : ' principal') + '" id="relogare">Reloghează Claude</button>' +
+        '<button class="buton mic-b" id="reporneste-rc">Repornește Remote Control</button></div>';
+      if (!valabila) banda = 'Remote Control nu merge: logarea Claude a expirat' + (lt.expira ? ' pe ' + ora(lt.expira) : '') + '. O refaci de aici, în două minute.';
+      else if (curand) banda = 'Logarea Claude pentru Remote Control expiră ' + ora(lt.expira) + '. Refă-o acum, ca să nu pice.';
+      else if (!rc.ruleaza) banda = 'Serviciul Remote Control e oprit pe Mac.';
+      else if (!la.ok) banda = 'Aplicația Claude de pe Mac cere Sign in. Asta se face doar la Mac.';
+    } else h += '</ul>';
+    el.innerHTML = h;
+    const bm = $('#banda-mac');
+    if (bm) {
+      bm.innerHTML = banda ? '<div class="eroare banda-mac"><span>' + esc(banda) + '</span>' + (m && (!m.logare_terminal.expira || m.logare_terminal.expirata || m.logare_terminal.zile < 5) ? '<button class="buton mic-b principal" id="relogare-sus">Reloghează</button>' : '') + '</div>' : '';
+      const bs = $('#relogare-sus');
+      if (bs) bs.onclick = () => deschideRelogare();
+    }
+    const br = $('#relogare');
+    if (br) br.onclick = () => deschideRelogare();
+    const bp = $('#reporneste-rc');
+    if (bp) bp.onclick = () => confirmaRepornireRC(m && m.remote_control);
   } catch (e) {
+    if (e instanceof EroareAuth) return;
     el.innerHTML = '<span class="mic">Nu pot verifica acum: ' + esc(e.message) + '</span>';
   }
+}
+/* 02.12.2026: relogarea Claude din terminal, de pe telefon sau laptop. Pe Mac ruleaza `claude auth login`; linkul vine de acolo,
+   iar codul afisat dupa logare merge direct inapoi la el. Nu se salveaza nicaieri. */
+function eroareRelogare(text, dinNou) {
+  strat('<h2>Relogarea n-a mers</h2><div class="eroare">' + esc(text || 'eroare necunoscută') + '</div>' +
+    '<div class="butoane"><button class="buton" id="inchide">Închide</button>' + (dinNou ? '<button class="buton principal" id="din-nou">Încearcă din nou</button>' : '') + '</div>',
+  () => {
+    $('#inchide').onclick = () => { inchideStrat(); incarcaSistem(); };
+    const d = $('#din-nou');
+    if (d) d.onclick = () => deschideRelogare();
+  });
+}
+function deschideRelogare() {
+  strat('<h2>Reloghează Claude</h2><p class="mic">Pornesc logarea pe Mac…</p>', async () => {
+    let r;
+    try {
+      r = await api('/api/mac/relogare', { method: 'POST', body: { actiune: 'porneste' } });
+    } catch (e) {
+      if (e instanceof EroareAuth) { inchideStrat(); return ecranNeautorizat(); }
+      return eroareRelogare(e.message, true);
+    }
+    if (!r.ok || !r.url) return eroareRelogare(r.eroare, true);
+    pasCodRelogare(r.url);
+  });
+}
+function pasCodRelogare(url) {
+  strat('<h2>Reloghează Claude</h2>' +
+    '<ol class="pasi"><li>Apasă <b>Deschide pagina de logare</b>. Se deschide claude.com în browser; intră cu contul tău dacă ți-l cere, apoi apasă <b>Authorize</b>.</li>' +
+    '<li>Pagina îți arată un cod. Copiază-l cu butonul de lângă el.</li>' +
+    '<li>Revino aici, lipește codul și apasă <b>Trimite codul</b>.</li></ol>' +
+    '<div class="butoane"><a class="buton principal" id="deschide-logare" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Deschide pagina de logare</a></div>' +
+    '<button class="buton-asculta" id="copiaza-link">Nu se deschide? Copiază linkul și pune-l în browser</button>' +
+    '<textarea id="cod-logare" class="voce-text cod-logare" placeholder="Lipește codul aici" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>' +
+    '<div class="butoane"><button class="buton" id="renunt">Renunț</button><button class="buton principal" id="trimite-cod">Trimite codul</button></div>' +
+    '<p class="mic">Linkul merge 15 minute. Dacă închizi fereastra, apeși din nou „Reloghează” și primești același link. Codul ajunge direct la Claude pe Mac și nu se salvează nicăieri.</p>',
+  () => {
+    $('#copiaza-link').onclick = () => copiaza(url);
+    $('#renunt').onclick = async () => {
+      inchideStrat();
+      try { await api('/api/mac/relogare', { method: 'POST', body: { actiune: 'anuleaza' } }); } catch (e) { /* nimic */ }
+    };
+    $('#trimite-cod').onclick = async () => {
+      const cod = ($('#cod-logare').value || '').replace(/\s+/g, '');
+      if (!cod) return toast('Lipește întâi codul de pe pagina de logare.', true);
+      const b = $('#trimite-cod');
+      b.disabled = true; $('#renunt').disabled = true; b.textContent = 'Verific…';
+      let r;
+      try {
+        r = await api('/api/mac/relogare', { method: 'POST', body: { actiune: 'cod', cod } });
+      } catch (e) {
+        if (e instanceof EroareAuth) { inchideStrat(); return ecranNeautorizat(); }
+        return eroareRelogare(e.message, true);
+      }
+      if (!r.ok) {
+        if (r.reporneste) return eroareRelogare(r.eroare, true);
+        b.disabled = false; $('#renunt').disabled = false; b.textContent = 'Trimite codul';
+        return toast(r.eroare || 'Codul n-a mers.', true);
+      }
+      strat('<h2>Gata, Claude e logat din nou</h2><p>Logarea e valabilă până ' + esc(ora(r.expira)) + '. Sesiunile noi din MacBook-SafeAds merg iar, de pe telefon și de pe laptop, la fel și firele cu Claude din aplicația asta.</p>' +
+        '<p class="mic">Dacă o sesiune nouă tot nu pornește în două minute, apasă „Repornește Remote Control”.</p>' +
+        '<div class="butoane"><button class="buton principal" id="bine">Bine</button></div>',
+      () => { $('#bine').onclick = () => { inchideStrat(); incarcaSistem(); }; });
+    };
+  });
+}
+function confirmaRepornireRC(rc) {
+  const ses = rc && rc.sesiuni ? rc.sesiuni.split('/')[0] : '';
+  strat('<h2>Repornești Remote Control?</h2><p>Serviciul MacBook-SafeAds de pe Mac se oprește și pornește la loc, în vreo 20 de secunde.</p>' +
+    '<p class="mic">Se închid sesiunile pornite din MacBook-SafeAds de pe telefon sau laptop' + (ses ? ' (acum: ' + esc(ses) + ')' : '') + '; istoricul lor rămâne. Sesiunile din aplicația Claude de pe Mac nu sunt atinse. Dacă logarea e expirată, reloghează întâi: repornirea singură nu o repară.</p>' +
+    '<div class="butoane"><button class="buton" id="renunt">Renunț</button><button class="buton pericol" id="confirm">Da, repornește</button></div>',
+  () => {
+    $('#renunt').onclick = inchideStrat;
+    $('#confirm').onclick = async () => {
+      $('#confirm').disabled = true; $('#renunt').disabled = true; $('#confirm').textContent = 'Repornesc…';
+      try {
+        const r = await api('/api/mac/reporneste-rc', { method: 'POST', body: {} });
+        inchideStrat();
+        toast(r.ok ? 'Remote Control a repornit și e conectat.' : (r.eroare || 'Repornirea n-a mers.'), !r.ok);
+      } catch (e) {
+        inchideStrat();
+        if (e instanceof EroareAuth) return ecranNeautorizat();
+        toast(e.message, true);
+      }
+      incarcaSistem();
+    };
+  });
 }
 function confirmaAnulare(p) {
   if (!p) return;
