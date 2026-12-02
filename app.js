@@ -365,6 +365,12 @@ function legaButoanePropuneri(radacina, lista) {
 // iar mesajul il trimite Andrei. „Clientul a zis da” porneste un fir cu Claude, care cere „da” in fir inainte de orice schimbare.
 const ST_TEXT = { IN_VERIFICARE: 'la verificator', ASTEAPTA_DA: 'așteaptă DA-ul tău', LA_CLIENT: 'la client, aștept răspunsul', CLIENT_DA: 'acceptată, în lucru', CLIENT_NU: 'refuzată de client', MASURATA: 'măsurată', RESPINSA: 'respinsă de tine', EXPIRATA: 'expirată' };
 
+async function shaHex(t) {
+  try {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+    return Array.from(new Uint8Array(b)).map((v) => v.toString(16).padStart(2, '0')).join('');
+  } catch (e) { return ''; }
+}
 function zileSt(n) { const r = Number(n) % 100; return n + (r === 0 || r >= 20 ? ' de zile' : ' zile'); }
 function ziSt(s) { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '.' + m[2] + '.' + m[1] : String(s || ''); }
 
@@ -394,11 +400,18 @@ function cardIdee(x) {
   const rez = m.rezultat;
   let jos = '';
   if (st === 'ASTEAPTA_DA' || st === 'IN_VERIFICARE') {
-    jos = '<div class="butoane"><button class="buton pericol" data-st-act="nu">Nu</button><button class="buton principal" data-st-act="da">Da, o propun clientului</button></div>';
+    jos = '<div class="butoane"><button class="buton pericol" data-st-act="nu">Nu</button><button class="buton principal" data-st-act="da">Da, trimite-o clientului</button></div>';
   } else if (st === 'LA_CLIENT') {
-    jos = '<div class="mic">Mesajul e și la „Mesaje gata de trimis”. După ce îți răspunde clientul, apasă mai jos.</div>' +
-      '<div class="butoane"><button class="buton mic-b" data-st-copiaza="1">Copiază mesajul</button><button class="buton mic-b" data-st-wa="1">Deschide WhatsApp</button></div>' +
-      '<div class="butoane"><button class="buton pericol" data-st-act="client_nu">Clientul a zis nu</button><button class="buton principal" data-st-act="client_da">Clientul a zis da</button></div>';
+    const t = x.trimis || {};
+    if (t.mesaj_id) {
+      jos = '<div class="verificator bine">Trimis pe WhatsApp lui ' + esc(x.destinatar || 'client') + ', la ' + esc(ora(t.ts)) + '.</div>';
+    } else if (x.fir_trimitere) {
+      jos = '<div class="verificator' + (x.trimitere_esuata ? ' rau' : '') + '">' + (x.trimitere_esuata ? 'Netrimis: ' + esc(x.trimitere_esuata.motiv || '') : 'Claude se ocupă de trimitere; dacă nu-l trimite, îți scrie de ce în fir.') + '</div>' +
+        '<div class="butoane"><button class="buton mic-b" data-st-fir="' + esc(x.fir_trimitere) + '">Deschide firul</button>' + (x.trimitere_esuata ? '<button class="buton mic-b principal" data-st-act="trimite">Încearcă din nou</button>' : '') + '</div>';
+    } else {
+      jos = '<div class="mic">Mesajul n-a plecat încă.</div><div class="butoane"><button class="buton mic-b principal" data-st-act="trimite">Trimite prin Claude</button><button class="buton mic-b" data-st-wa="1">Îl trimit eu</button></div>';
+    }
+    jos += '<div class="mic">După ce îți răspunde clientul:</div><div class="butoane"><button class="buton pericol" data-st-act="client_nu">Clientul a zis nu</button><button class="buton principal" data-st-act="client_da">Clientul a zis da</button></div>';
   } else if (st === 'CLIENT_DA') {
     jos = '<div class="verificator">În lucru' + (m.data ? ' · măsurăm pe ' + esc(ziSt(m.data)) : '') + '</div>' +
       (x.fir ? '<div class="butoane"><button class="buton mic-b" data-st-fir="' + esc(x.fir) + '">Deschide firul cu Claude</button></div>' : '');
@@ -440,7 +453,8 @@ function confirmaIdee(x, act) {
   const v = x.verificator;
   const cuMotiv = act === 'nu' || act === 'client_nu';
   const T = {
-    da: ['O propui clientului?', 'Nu se schimbă nimic în conturi sau pe site. Mesajul pentru ' + esc(x.destinatar || 'client') + ' apare la „Mesaje gata de trimis”, iar tu îl trimiți. După ce îți răspunde, apeși pe card „Clientul a zis da” sau „nu”.', 'Da, confirm', 'principal'],
+    da: ['Trimiți ideea clientului?', 'Claude citește conversația cu ' + esc(x.destinatar || 'clientul') + ' și trimite pe WhatsApp, de pe numărul tău, exact mesajul de mai jos. Dacă vede ceva nepotrivit, nu-l trimite și îți scrie de ce, în fir. În conturi și pe site nu se schimbă nimic.', 'Da, trimite', 'principal'],
+    trimite: ['Trimite Claude mesajul?', 'Claude citește conversația cu ' + esc(x.destinatar || 'clientul') + ' și trimite pe WhatsApp, de pe numărul tău, exact mesajul de mai jos.', 'Da, trimite', 'principal'],
     nu: ['Respingi ideea?', 'N-o mai propunem, nici una asemănătoare. Dacă scrii motivul, analistul îl citește data viitoare.', 'Nu, respinge', 'pericol'],
     client_da: ['Clientul a zis da?', 'Pornesc un fir cu Claude, care pregătește partea noastră și îți cere „da” acolo înainte să schimbe ceva pe site sau în conturi. Măsurarea se face singură, peste ' + zileSt(x.masurare_dupa_zile || 30) + '.', 'Da, pornește', 'principal'],
     client_nu: ['Clientul a zis nu?', 'Ideea se închide și n-o mai propunem. Scrie motivul clientului, dacă îl știi.', 'Notează', 'pericol'],
@@ -450,6 +464,7 @@ function confirmaIdee(x, act) {
     ? '<div class="eroare">Verificatorul a spus <b>' + esc(v.verdict || 'nimic') + '</b>' + (v.motiv ? ': ' + esc(v.motiv.slice(0, 300)) + (v.motiv.length > 300 ? '…' : '') : '') + '</div>' : '';
   strat('<h2>' + T[0] + '</h2><p>' + esc(x.client_nume || x.client) + ' · ' + esc(x.titlu || '') + ' (' + esc(x.id) + ')</p>' + avertV +
     '<p class="mic">' + T[1] + '</p>' +
+    ((act === 'da' || act === 'trimite') && x.mesaj_de_trimis ? '<div class="ciorna">' + esc(x.mesaj_de_trimis) + '</div>' : '') +
     (cuMotiv ? '<div class="compunere"><textarea id="motiv-st" rows="3" maxlength="800" placeholder="De ce? (opțional)"></textarea></div>' : '') +
     '<div class="butoane"><button class="buton" id="renunt">Renunț</button><button class="buton ' + T[3] + '" id="confirm">' + T[2] + '</button></div>',
   () => {
@@ -458,11 +473,14 @@ function confirmaIdee(x, act) {
       const motiv = cuMotiv && $('#motiv-st') ? $('#motiv-st').value.trim() : '';
       $('#confirm').disabled = true; $('#renunt').disabled = true; $('#confirm').textContent = 'Trimit…';
       try {
-        const r = await api('/api/strategie', { method: 'POST', body: { id: x.id, act, motiv } });
+        const mesaj_sha = (act === 'da' || act === 'trimite') ? await shaHex((x.mesaj_de_trimis || '').trim()) : '';
+        const r = await api('/api/strategie', { method: 'POST', body: { id: x.id, act, motiv, mesaj_sha } });
         inchideStrat();
         if (r.ok === false) { toast('Nu s-a putut: ' + (r.eroare || ''), true); return; }
         S.stareLa = 0;
         if (S.clienti && x.client && S.clienti[x.client]) S.clienti[x.client]._la = 0;
+        if ((act === 'da' || act === 'trimite') && r.fir) { toast('Claude trimite mesajul.'); location.hash = '#/fir/' + r.fir; return; }
+        if ((act === 'da' || act === 'trimite') && r.eroare_fir) { toast('Claude n-a pornit: ' + r.eroare_fir + '. Mesajul e la „Mesaje gata de trimis”.', true); randeaza(true); return; }
         if (act === 'client_da' && r.fir) { toast('Am pornit firul cu Claude.'); location.hash = '#/fir/' + r.fir; return; }
         if (act === 'client_da' && r.eroare_fir) toast('Notat, dar firul n-a pornit: ' + r.eroare_fir, true);
         else toast({ da: x.id + ': mesajul e la „Mesaje gata de trimis”.', nu: x.id + ' respinsă.', client_nu: x.id + ' închisă.' }[act] || 'Notat.');
