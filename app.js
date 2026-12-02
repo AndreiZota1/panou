@@ -360,6 +360,128 @@ function legaButoanePropuneri(radacina, lista) {
   });
 }
 
+// 02.12.2026 (Andrei: „sa am in aplicatie o sectiune din asta unde sa aprob sau nu, exact cum am pentru implementari, si
+// sa treaca un verificator pe care sa le verifice”): ideile weekly-ului strategic. DA nu aplica nimic: ideea trece la client,
+// iar mesajul il trimite Andrei. „Clientul a zis da” porneste un fir cu Claude, care cere „da” in fir inainte de orice schimbare.
+const ST_TEXT = { IN_VERIFICARE: 'la verificator', ASTEAPTA_DA: 'așteaptă DA-ul tău', LA_CLIENT: 'la client, aștept răspunsul', CLIENT_DA: 'acceptată, în lucru', CLIENT_NU: 'refuzată de client', MASURATA: 'măsurată', RESPINSA: 'respinsă de tine', EXPIRATA: 'expirată' };
+
+function zileSt(n) { const r = Number(n) % 100; return n + (r === 0 || r >= 20 ? ' de zile' : ' zile'); }
+function ziSt(s) { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '.' + m[2] + '.' + m[1] : String(s || ''); }
+
+function textSt(x) {
+  if (x && typeof x === 'object') return (x.ce ? x.ce + ': ' : '') + (x.valoare || x.text || '') + (x.sursa ? ' (' + x.sursa + ')' : '');
+  return String(x === null || x === undefined ? '' : x);
+}
+
+function listaSt(a) {
+  const l = (Array.isArray(a) ? a : (a ? [a] : [])).filter((x) => x !== null && x !== undefined && x !== '');
+  return l.length ? '<ul class="lista">' + l.map((x) => '<li>' + esc(textSt(x)) + '</li>').join('') + '</ul>' : '';
+}
+
+function detaliiSt(titlu, corp, deschis) {
+  return corp ? '<details' + (deschis ? ' open' : '') + '><summary>' + titlu + '</summary>' + corp + '</details>' : '';
+}
+
+function cardIdee(x) {
+  const v = x.verificator;
+  const st = x.status;
+  const verif = v ? '<div class="verificator ' + verdictClasa(v.verdict) + '"><b>Verificatorul: ' + esc(v.verdict || 'fără verdict') + '</b>' +
+    (v.motiv ? '<p class="pre">' + esc(v.motiv) + '</p>' : '') +
+    detaliiSt('Ce cere să corectăm (' + (v.corecturi || []).length + ')', listaSt(v.corecturi)) +
+    (v.legal ? '<div class="mic">Legal: ' + esc(v.legal) + '</div>' : '') + '</div>'
+    : '<div class="mic">Verificatorul n-a terminat încă.</div>';
+  const m = x.masurare || {};
+  const rez = m.rezultat;
+  let jos = '';
+  if (st === 'ASTEAPTA_DA' || st === 'IN_VERIFICARE') {
+    jos = '<div class="butoane"><button class="buton pericol" data-st-act="nu">Nu</button><button class="buton principal" data-st-act="da">Da, o propun clientului</button></div>';
+  } else if (st === 'LA_CLIENT') {
+    jos = '<div class="mic">Mesajul e și la „Mesaje gata de trimis”. După ce îți răspunde clientul, apasă mai jos.</div>' +
+      '<div class="butoane"><button class="buton mic-b" data-st-copiaza="1">Copiază mesajul</button><button class="buton mic-b" data-st-wa="1">Deschide WhatsApp</button></div>' +
+      '<div class="butoane"><button class="buton pericol" data-st-act="client_nu">Clientul a zis nu</button><button class="buton principal" data-st-act="client_da">Clientul a zis da</button></div>';
+  } else if (st === 'CLIENT_DA') {
+    jos = '<div class="verificator">În lucru' + (m.data ? ' · măsurăm pe ' + esc(ziSt(m.data)) : '') + '</div>' +
+      (x.fir ? '<div class="butoane"><button class="buton mic-b" data-st-fir="' + esc(x.fir) + '">Deschide firul cu Claude</button></div>' : '');
+  } else if (st === 'MASURATA' && rez) {
+    const cl = rez.verdict === 'A_MERS' ? 'bine' : rez.verdict === 'NU_A_MERS' ? 'rau' : 'atentie';
+    const cifre = (rez.cifre || []).map((c) => (c && typeof c === 'object') ? { ce: c.ce, valoare: (c.inainte || '?') + ' → ' + (c.dupa || '?'), sursa: c.sursa } : c);
+    jos = '<div class="verificator ' + cl + '"><b>Rezultat: ' + esc(rez.verdict_text || rez.verdict) + '</b><p class="pre">' + esc(rez.rezumat || '') + '</p>' + detaliiSt('Cifrele', listaSt(cifre)) + '</div>';
+  } else {
+    const d = st === 'CLIENT_NU' ? x.raspuns_client : x.decizie;
+    jos = '<div class="mic">' + esc(ST_TEXT[st] || st) + (d && d.motiv ? ': ' + esc(d.motiv) : '') + '</div>';
+  }
+  const noi = listaSt(x.ce_facem_noi);
+  const client = listaSt(x.ce_face_clientul);
+  const masor = (x.cum_masuram ? '<p class="pre text-2">' + esc(x.cum_masuram) + '</p>' : '') + (x.calcul ? '<p class="pre text-2">' + esc(x.calcul) + '</p>' : '') +
+    listaSt(x.riscuri) + (x.cadru ? '<div class="mic">Cadrul: ' + esc(x.cadru) + '</div>' : '');
+  return '<div class="card" data-st="' + esc(x.id) + '">' +
+    '<div class="rand"><div class="rand-st"><span class="chip">' + esc(x.client_nume || x.client) + '</span><span class="eticheta">idee strategică · ' + esc(ST_TEXT[st] || st) + '</span></div><span class="mic" style="white-space:nowrap">' + esc(x.id) + '</span></div>' +
+    '<div class="titlu-card">' + esc(x.titlu || '') + '</div>' +
+    '<div class="text-2">' + esc(x.idee || '') + '</div>' +
+    (x.castig_estimat ? '<div class="mic">Ar aduce, după analist: <b>' + esc(x.castig_estimat) + '</b>' + (x.incredere ? ' · încredere ' + esc(x.incredere) : '') + '</div>' : '') +
+    verif +
+    detaliiSt('Din ce cifre vine', listaSt(x.cifre)) +
+    detaliiSt('Ce facem noi și ce face clientul', (noi ? '<div class="mic">Noi:</div>' + noi : '') + (client ? '<div class="mic">Clientul:</div>' + client : '')) +
+    detaliiSt('Cum măsurăm, calculul, riscurile', masor) +
+    detaliiSt('Găsite pe drum (' + (x.gasite_pe_drum || []).length + ')', listaSt(x.gasite_pe_drum)) +
+    detaliiSt('Mesajul pentru ' + esc(x.destinatar || 'client'), x.mesaj_de_trimis ? '<div class="ciorna">' + esc(x.mesaj_de_trimis) + '</div>' : '', st === 'LA_CLIENT') +
+    jos + '</div>';
+}
+
+function legaButoaneIdei(rad, lista) {
+  const gaseste = (el) => { const c = el.closest('.card[data-st]'); return c ? lista.find((x) => x.id === c.dataset.st) : null; };
+  $$('.card[data-st] [data-st-act]', rad).forEach((b) => { b.onclick = () => { const x = gaseste(b); if (x) confirmaIdee(x, b.dataset.stAct); }; });
+  $$('.card[data-st] [data-st-copiaza]', rad).forEach((b) => { b.onclick = () => { const x = gaseste(b); if (x) copiaza(x.mesaj_de_trimis || ''); }; });
+  $$('.card[data-st] [data-st-wa]', rad).forEach((b) => { b.onclick = () => { const x = gaseste(b); if (x) deschideWhatsApp(x.mesaj_de_trimis || ''); }; });
+  $$('.card[data-st] [data-st-fir]', rad).forEach((b) => { b.onclick = () => { location.hash = '#/fir/' + b.dataset.stFir; }; });
+}
+
+function confirmaIdee(x, act) {
+  const v = x.verificator;
+  const cuMotiv = act === 'nu' || act === 'client_nu';
+  const T = {
+    da: ['O propui clientului?', 'Nu se schimbă nimic în conturi sau pe site. Mesajul pentru ' + esc(x.destinatar || 'client') + ' apare la „Mesaje gata de trimis”, iar tu îl trimiți. După ce îți răspunde, apeși pe card „Clientul a zis da” sau „nu”.', 'Da, confirm', 'principal'],
+    nu: ['Respingi ideea?', 'N-o mai propunem, nici una asemănătoare. Dacă scrii motivul, analistul îl citește data viitoare.', 'Nu, respinge', 'pericol'],
+    client_da: ['Clientul a zis da?', 'Pornesc un fir cu Claude, care pregătește partea noastră și îți cere „da” acolo înainte să schimbe ceva pe site sau în conturi. Măsurarea se face singură, peste ' + zileSt(x.masurare_dupa_zile || 30) + '.', 'Da, pornește', 'principal'],
+    client_nu: ['Clientul a zis nu?', 'Ideea se închide și n-o mai propunem. Scrie motivul clientului, dacă îl știi.', 'Notează', 'pericol'],
+  }[act];
+  if (!T) return;
+  const avertV = act === 'da' && v && verdictClasa(v.verdict) !== 'bine'
+    ? '<div class="eroare">Verificatorul a spus <b>' + esc(v.verdict || 'nimic') + '</b>' + (v.motiv ? ': ' + esc(v.motiv.slice(0, 300)) + (v.motiv.length > 300 ? '…' : '') : '') + '</div>' : '';
+  strat('<h2>' + T[0] + '</h2><p>' + esc(x.client_nume || x.client) + ' · ' + esc(x.titlu || '') + ' (' + esc(x.id) + ')</p>' + avertV +
+    '<p class="mic">' + T[1] + '</p>' +
+    (cuMotiv ? '<div class="compunere"><textarea id="motiv-st" rows="3" maxlength="800" placeholder="De ce? (opțional)"></textarea></div>' : '') +
+    '<div class="butoane"><button class="buton" id="renunt">Renunț</button><button class="buton ' + T[3] + '" id="confirm">' + T[2] + '</button></div>',
+  () => {
+    $('#renunt').onclick = inchideStrat;
+    $('#confirm').onclick = async () => {
+      const motiv = cuMotiv && $('#motiv-st') ? $('#motiv-st').value.trim() : '';
+      $('#confirm').disabled = true; $('#renunt').disabled = true; $('#confirm').textContent = 'Trimit…';
+      try {
+        const r = await api('/api/strategie', { method: 'POST', body: { id: x.id, act, motiv } });
+        inchideStrat();
+        if (r.ok === false) { toast('Nu s-a putut: ' + (r.eroare || ''), true); return; }
+        S.stareLa = 0;
+        if (S.clienti && x.client && S.clienti[x.client]) S.clienti[x.client]._la = 0;
+        if (act === 'client_da' && r.fir) { toast('Am pornit firul cu Claude.'); location.hash = '#/fir/' + r.fir; return; }
+        if (act === 'client_da' && r.eroare_fir) toast('Notat, dar firul n-a pornit: ' + r.eroare_fir, true);
+        else toast({ da: x.id + ': mesajul e la „Mesaje gata de trimis”.', nu: x.id + ' respinsă.', client_nu: x.id + ' închisă.' }[act] || 'Notat.');
+        randeaza(true);
+      } catch (e) {
+        inchideStrat();
+        if (e instanceof EroareAuth) return ecranNeautorizat();
+        toast(e.message, true);
+      }
+    };
+  });
+}
+
+function sectiuneStrategie(c) {
+  const l = c.strategie || [];
+  return '<div class="sectiune"><h2>Ideile strategice</h2><span class="mic">' + l.length + '</span></div>' +
+    (l.length ? l.map(cardIdee).join('') : '<div class="gol">Nicio idee încă. Clientul intră în weekly-ul strategic când îi vine rândul: lunea, câte 4 clienți.</div>');
+}
+
 function descriereSchimbare(p) {
   const s = [];
   s.push(esc(p.client_nume) + ' · ' + platforma(p.platforma) + ' · ' + tip(p.tip));
@@ -498,6 +620,13 @@ async function vedereAzi(id, fortat) {
     h += '<details><summary>Amânate de gardă (' + s.amanate.length + '), se pot aproba și ele</summary><div id="amanate">' + s.amanate.map((p) => cardPropunere(p, true)).join('') + '</div></details>';
   }
 
+  const strategie = s.strategie || [];
+  const stDa = strategie.filter((x) => x.status === 'ASTEAPTA_DA');
+  const stRest = strategie.filter((x) => x.status !== 'ASTEAPTA_DA');
+  h += '<div class="sectiune"><h2>Strategie</h2><span class="mic">' + stDa.length + '</span></div>';
+  h += stDa.length ? stDa.map(cardIdee).join('') : '<div class="gol">Nicio idee nouă. Weekly-ul strategic rulează lunea dimineața.</div>';
+  if (stRest.length) h += '<details' + (stRest.some((x) => x.status === 'LA_CLIENT') ? ' open' : '') + '><summary>La client, în lucru și măsurate (' + stRest.length + ')</summary>' + stRest.map(cardIdee).join('') + '</details>';
+
   const intrebari = s.intrebari || [];
   h += '<div class="sectiune"><h2>Întrebările analiștilor</h2><span class="mic">' + intrebari.length + '</span></div>';
   if (intrebari.length) {
@@ -538,6 +667,7 @@ async function vedereAzi(id, fortat) {
   h += '<div class="sectiune"><h2>Sistemul</h2></div><div class="card" id="sistem"><span class="mic">Verific…</span></div>';
   main().innerHTML = bandaOffline() + '<div id="banda-mac"></div>' + h;
   legaButoanePropuneri(main(), lista.concat(s.amanate || []));
+  legaButoaneIdei(main(), s.strategie || []);
   $$('[data-anuleaza]').forEach((b) => { b.onclick = () => confirmaAnulare(aplicate[Number(b.dataset.anuleaza)]); });
   incarcaSistem();
   const bt = $('#accept-toate');
@@ -946,7 +1076,7 @@ async function vedereClienti(id, fortat) {
   programeaza(() => randeaza(true), 120000);
 }
 
-const SUBTABURI = [['status', 'Status'], ['urgent', 'Urgent'], ['facut', 'De făcut'], ['imbunatatit', 'De îmbunătățit'], ['claude', 'Claude']];
+const SUBTABURI = [['status', 'Status'], ['urgent', 'Urgent'], ['facut', 'De făcut'], ['imbunatatit', 'De îmbunătățit'], ['strategie', 'Strategie'], ['claude', 'Claude']];
 
 function meniuClienti(slugActiv, sub) {
   const cl = (S.stare && S.stare.clienti) || [];
@@ -994,7 +1124,8 @@ async function vedereClient(id, arg, fortat) {
   const nrUrgent = deAprobat.length + azi.length;
   const nrImb = (c.idei || []).length + (c.evaluari || []).filter((x) => x && /nu a mers|par[tț]ial/i.test(x.verdict || '')).length;
   const nrFire = (c.fire || []).length;
-  const numar = { urgent: nrUrgent, facut: (c.de_facut || []).length, imbunatatit: nrImb, claude: nrFire };
+  const numar = { urgent: nrUrgent, facut: (c.de_facut || []).length, imbunatatit: nrImb, claude: nrFire,
+    strategie: (c.strategie || []).filter((x) => x.status === 'ASTEAPTA_DA').length };
 
   let h = '<div class="pagina-client">' + meniuClienti(slug, sub) + '<section class="continut-client">';
   h += '<div class="antet-client"><div class="rand"><div class="rand-st"><span class="emoji">' + esc(c.emoji || '') + '</span><h2>' + esc(c.nume) + '</h2></div>' +
@@ -1006,12 +1137,14 @@ async function vedereClient(id, arg, fortat) {
   else if (sub === 'urgent') h += sectiuneUrgent(c, deAprobat, azi);
   else if (sub === 'facut') h += sectiuneFacut(c);
   else if (sub === 'imbunatatit') h += sectiuneImbunatatit(c);
+  else if (sub === 'strategie') h += sectiuneStrategie(c);
   else if (sub === 'claude') h += sectiuneClaude(c);
   h += '</section></div>';
   main().innerHTML = h;
   aplicaLatimi(main());
   legaGrafice(main());
   legaButoanePropuneri(main(), deAprobat);
+  legaButoaneIdei(main(), c.strategie || []);
   const lista = c.de_facut || [];
   $$('[data-copiaza-c]').forEach((b) => { b.onclick = () => copiaza((lista[Number(b.dataset.copiazaC)] || {}).mesaj_ciorna || ''); });
   $$('[data-wa-c]').forEach((b) => { b.onclick = () => deschideWhatsApp((lista[Number(b.dataset.waC)] || {}).mesaj_ciorna || ''); });
