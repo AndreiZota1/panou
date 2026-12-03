@@ -626,7 +626,7 @@ const CHEIE_ACTIUNI = 'panou.actiuni.v1';
 const RE_URGENT = /\b(azi|astazi|astăzi|diseara|diseară|maine|mâine|00:00)\b/i;
 const TIP_ET = { aprobare: 'aprobare', idee: 'idee strategică', intrebare: 'întrebare', mesaj: 'mesaj către client', facut: 'de făcut' };
 const TIP_IC = { aprobare: ['✓', 'a'], idee: ['★', 'i'], intrebare: ['?', 'q'], mesaj: ['✉', 'm'], facut: ['!', 'f'] };
-const D = { lista: null, i: 0, sursa: null, decise: 0, sarite: 0 };   // pachetul de decizii deschis
+const D = { lista: null, i: 0, sursa: null, decise: 0, sarite: 0, raspunsuri: 0, aplicare: null };   // pachetul de decizii deschis
 const Rezolvate = new Map();   // cheie -> ms: ascunse până vine o stare care nu le mai are (sau 15 minute)
 let inAsteptare = [];          // deciziile din cele 5 secunde de „Anulează”
 let inZbor = [];               // plecate, fără răspuns de la Mac încă: rămân salvate și se retrimit la pornire
@@ -751,8 +751,11 @@ async function vedereZiua(id, fortat) {
   if ((s.amanate || []).length) h += '<details><summary>Amânate de gardă (' + s.amanate.length + '), se pot aproba și ele</summary><div id="amanate">' + s.amanate.map((p) => cardPropunere(p, true)).join('') + '</div></details>';
 
   const randFacut = (d) => '<li><b>' + esc(d.client_nume) + '</b>' + (d.urgenta ? ' <span class="chip' + (d.urgenta === 'azi' ? ' atentie' : '') + '">' + esc(d.urgenta) + '</span>' : '') + '<div>' + esc(d.ce) + '</div>' + (d.castig ? '<div class="mic">câștig: ' + esc(d.castig) + '</div>' : '') + '</li>';
-  const bifate = (s.de_facut || []).filter((d) => /andrei/i.test(d.cine || '') && d.facut);
+  const laClaude = (s.de_facut || []).filter((d) => /andrei/i.test(d.cine || '') && d.facut && d.facut_prin === 'claude');
+  const bifate = (s.de_facut || []).filter((d) => /andrei/i.test(d.cine || '') && d.facut && d.facut_prin !== 'claude');
   const restul = (s.de_facut || []).filter((d) => !/andrei/i.test(d.cine || ''));
+  if (laClaude.length) h += '<div class="sectiune"><h2>Treburi date lui Claude</h2><span class="mic">' + laClaude.length + '</span></div><div class="card"><ul class="lista aplicate">' +
+    laClaude.map((d) => '<li><span><b>' + esc(d.client_nume) + '</b> · ' + esc(scurtEt(d.ce)) + '</span>' + (d.facut_fir ? '<button class="buton mic-b" data-fir="' + esc(d.facut_fir) + '">Firul</button>' : '') + '</li>').join('') + '</ul></div>';
   if (bifate.length) h += '<details><summary>Bifate de tine (' + bifate.length + ')</summary><div class="card"><ul class="lista">' + bifate.map(randFacut).join('') + '</ul></div></details>';
   if (restul.length) h += '<details><summary>Ce face Claude (' + restul.length + ')</summary><div class="card"><ul class="lista">' + restul.map(randFacut).join('') + '</ul></div></details>';
   const idei = s.idei || [];
@@ -785,7 +788,7 @@ async function vedereDecide(id, arg) {
   if (!D.lista || D.sursa !== (arg || '')) {
     D.lista = coadaDecizii(s);
     D.sursa = arg || '';
-    D.i = 0; D.decise = 0; D.sarite = 0;
+    D.i = 0; D.decise = 0; D.sarite = 0; D.raspunsuri = 0; D.aplicare = null;
     if (arg) {
       const k = D.lista.findIndex((x) => x.cheie === arg);
       if (k > 0) D.lista.unshift(D.lista.splice(k, 1)[0]);
@@ -815,7 +818,40 @@ function ecranGata() {
   main().innerHTML = '<div class="gata"><div class="bifa">✓</div><h2>' + (D.decise ? 'Gata' : 'Nimic de decis') + '</h2>' +
     '<p class="text-2">' + (D.decise ? 'Ai decis ' + (D.decise === 1 ? 'un lucru' : cate(D.decise, 'lucru', 'lucruri')) + '.' : 'Nu te așteaptă nimic acum.') +
     (D.sarite ? ' Ai lăsat ' + (D.sarite === 1 ? 'unul' : D.sarite) + ' pe mai târziu; ' + (D.sarite === 1 ? 'îl găsești' : 'le găsești') + ' pe Azi.' : '') + '</p>' +
+    (D.raspunsuri && !D.aplicare ? (D.aplicare = { stare: 'astept' }, '') : '') + blocAplicare() +
     '<a class="buton-mare" href="#/azi">Înapoi la Azi</a></div>';
+  if (D.raspunsuri) { D.raspunsuri = 0; aplicaAcumDupaGata(); }
+}
+
+/* starea aplicării ține în D, ca „Gata” să o arate și după o redesenare (aplicația revine din fundal) */
+function blocAplicare() {
+  const a = D.aplicare;
+  if (!a) return '';
+  let h = '';
+  if (a.stare === 'astept') h = '<p class="mic">Când pleacă și ultimele răspunsuri, Claude aplică pe loc ce nu poate aștepta până la noapte…</p>';
+  else if (a.stare === 'pornit') h = '<div class="verificator bine">Claude aplică acum ce nu poate aștepta până la noapte (' + cate(a.n, 'răspuns', 'răspunsuri') + '). Restul îl aplică analiștii la 01:00.</div>' +
+    '<a class="buton-mare secundar" href="#/fir/' + esc(a.fir) + '">Vezi ce face</a>';
+  else if (a.stare === 'gol') h = '<p class="mic">Răspunsurile au plecat deja la Claude.</p>';
+  else h = '<div class="avert">' + esc(a.eroare || 'Aplicarea pornește singură, în câteva minute după ultimul răspuns.') + '</div>';
+  return '<div id="aplica-acum" class="aplica-acum">' + h + '</div>';
+}
+function arataAplicarea() { const el = $('#aplica-acum'); if (el) el.outerHTML = blocAplicare(); }
+
+/* 03.12.2026 (Andrei: „n-ar trebui sa primeasca task, sa le faca pe moment”): după ultima decizie, un singur fir Claude
+   aplică pe loc ce nu poate aștepta rularea de la 01:00 (programări cu dată sau oră, ținte noi, ce e „azi”).
+   Dacă aplicația se închide înainte, serverul pornește singur firul la 3 minute după ultimul răspuns. */
+async function aplicaAcumDupaGata() {
+  const pana = Date.now() + 25000;   // lasă cele 5 secunde de „Anulează” să treacă și răspunsurile să ajungă la Mac
+  while ((inAsteptare.length || inZbor.length) && Date.now() < pana) await new Promise((r) => setTimeout(r, 400));
+  try {
+    const r = await api('/api/aplica-acum', { method: 'POST', body: {} });
+    if (r.gol) D.aplicare = { stare: 'gol' };
+    else if (r.ok && r.fir) { D.aplicare = { stare: 'pornit', fir: r.fir, n: r.n }; S.fireLa = 0; }
+    else D.aplicare = { stare: 'eroare', eroare: 'Claude n-a pornit acum: ' + (r.eroare || '') + '. Reîncerc singur în câteva minute.' };
+  } catch (e) {
+    D.aplicare = { stare: 'eroare', eroare: 'Nu ajung la Mac acum. Aplicarea pornește singură, în câteva minute după ultimul răspuns.' };
+  }
+  arataAplicarea();
 }
 
 function titluD(t) { t = String(t || ''); return '<h3' + (t.length > 140 ? ' class="lung"' : '') + '>' + esc(t) + '</h3>'; }
@@ -873,7 +909,7 @@ function cardDecizie(x) {
     const d = x.d;
     cap += '<span class="chip atentie">pentru tine' + (d.urgenta ? ' · ' + esc(d.urgenta) : '') + '</span>';
     corp = titluD(d.ce) + (d.de_ce ? '<div class="de-ce">' + esc(d.de_ce) + '</div>' : '') + (d.castig ? '<div class="mic">Câștig: ' + esc(d.castig) + '</div>' : '');
-    butoane = bt('sari', 'gri', 'Mai târziu') + bt('claude', 'gri', 'Spune-i lui Claude') + bt('da', 'da', 'Am făcut');
+    butoane = bt('sari', 'gri', 'Mai târziu') + bt('eu', 'gri', 'Am făcut eu') + bt('da', 'da', 'Fă-o, Claude');
   }
   return '<article class="decizie"><div class="cap">' + cap + '</div>' + corp +
     (detalii ? '<button type="button" class="detalii-buton" id="detalii-buton">Detalii ▾</button><div class="detalii-corp" id="detalii-corp" hidden>' + detalii + '</div>' : '') +
@@ -903,14 +939,15 @@ async function actiuneDecizie(x, d) {
     if (d === 'schimba') return foaieSchimba(x);
   }
   if (x.tip === 'facut') {
-    if (d === 'da') return decisPrinTap(x, { tip: 'facut', cheie: x.d.cheie }, 'Bifat: ' + scurtEt(x.d.ce));
-    if (d === 'claude') return ciornaPentruClaude('Despre treaba din aplicație: „' + (x.d.ce || '') + '”\n\n', x.d.client);
+    if (d === 'da') return decisPrinTap(x, { tip: 'facut', cheie: x.d.cheie, act: 'claude' }, 'Claude o face acum: ' + scurtEt(x.d.ce));
+    if (d === 'eu') return decisPrinTap(x, { tip: 'facut', cheie: x.d.cheie, act: 'eu' }, 'Bifat: ' + scurtEt(x.d.ce));
   }
   return undefined;
 }
 
 function decisPrinTap(x, desc, eticheta) {
   programeazaActiune(x.cheie, desc, eticheta);
+  if (desc.tip === 'intrebare') D.raspunsuri += 1;
   D.decise += 1;
   D.i += 1;
   deseneazaDecizia();
@@ -984,7 +1021,7 @@ function arataAnulare(a) {
     toast('Anulat.');
     if (ruta().v === 'decide' && D.lista) {
       const k = D.lista.findIndex((y) => y.cheie === a.cheie);
-      if (k >= 0) { D.i = k; D.decise = Math.max(0, D.decise - 1); deseneazaDecizia(); }
+      if (k >= 0) { D.i = k; D.decise = Math.max(0, D.decise - 1); if (a.desc.tip === 'intrebare') D.raspunsuri = Math.max(0, D.raspunsuri - 1); deseneazaDecizia(); }
     } else randeaza(false);
   };
 }
@@ -994,7 +1031,7 @@ function trimiteActiunea(d, keepalive) {
   if (d.tip === 'idee') return api('/api/strategie', o({ id: d.id, act: d.act, motiv: d.motiv || '', mesaj_sha: d.mesaj_sha || '' }));
   if (d.tip === 'intrebare') return api('/api/raspuns', o({ cheie: d.cheie, act: d.act, text: d.text || '' }));
   if (d.tip === 'mesaj') return api('/api/ciorna', o({ cheie: d.cheie, act: d.act, mesaj_sha: d.mesaj_sha || '', instructiuni: d.instructiuni || '' }));
-  if (d.tip === 'facut') return api('/api/facut', o({ cheie: d.cheie }));
+  if (d.tip === 'facut') return api('/api/facut', o({ cheie: d.cheie, act: d.act || 'eu' }));
   return Promise.reject(new Error('acțiune necunoscută'));
 }
 /* O decizie stă salvată până răspunde Mac-ul. Dacă aplicația se închide sau Mac-ul nu răspunde, se retrimite la pornire;

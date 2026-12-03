@@ -504,3 +504,6 @@ body.in-decizii .toast { bottom: calc(158px + env(safe-area-inset-bottom)); }
 .butoane-d { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 2; background: var(--foaie); padding-bottom: 2px; }
 .lista.aplicate li > .buton, .lista.aplicate li > .butoane-mici { flex: none; }
 .lista.aplicate li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+/* 03.12: aplicarea pe loc, la „Gata” */
+.aplica-acum { width: 100%; max-width: 420px; display: grid; gap: 10px; }
+.buton-mare.secundar { background: var(--foaie); color: var(--text); border: 1.5px solid var(--grila); }
