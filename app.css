@@ -408,3 +408,99 @@ main { padding-bottom: 90px; }
 .pasi { margin: 6px 0 4px 20px; padding: 0; display: grid; gap: 6px; font-size: 14.5px; }
 a.buton { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .cod-logare { min-height: 76px; margin-top: 10px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }
+
+/* ---------- 03.12.2026: Azi ca o coadă „De decis”, câte o decizie pe ecran ---------- */
+.jos { grid-template-columns: repeat(3, 1fr); }
+.banda-ieri { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px;
+  background: var(--foaie); border: 1px solid var(--grila); color: var(--text-2); text-decoration: none; font-size: 13px; }
+.banda-ieri b { color: var(--text); font: 600 13.5px 'Rubik', sans-serif; font-variant-numeric: tabular-nums; }
+.banda-ieri b.rau-t, .rau-t { color: var(--rau); }
+.ok-t { color: var(--bine); font-weight: 500; }
+.rau-t { font-weight: 500; }
+.erou { background: var(--sus); color: #fff; border-radius: 18px; padding: 16px; margin-bottom: 10px; }
+.erou h2 { font-size: 22px; }
+.erou .sub { color: #B9C4CF; font-size: 13px; margin-top: 2px; }
+.erou .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 14px; }
+.erou .chips span { background: rgba(255, 255, 255, 0.1); border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+.buton-mare { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; border: 0; border-radius: 14px;
+  background: var(--lime); color: var(--bleumarin); font: 600 17px 'Rubik', sans-serif; text-decoration: none; }
+.buton-mare:active { transform: scale(0.99); }
+.buton-secundar { display: block; width: 100%; margin-top: 8px; padding: 8px; border: 0; background: none; color: #DDE6EE; font-size: 13.5px; text-decoration: underline; }
+.erou.gol-erou { background: var(--foaie); color: var(--text); border: 1px solid var(--grila); }
+.erou.gol-erou .sub { color: var(--text-3); }
+.lista-coada { display: block; margin-bottom: 10px; overflow: hidden; border-radius: 16px; background: var(--foaie); border: 1px solid var(--grila); }
+.rand-coada { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-top: 1px solid var(--grila);
+  background: none; color: inherit; text-align: left; text-decoration: none; }
+.rand-coada:first-child { border-top: 0; }
+.rand-coada:active { background: var(--foaie-2); }
+.rand-coada .t { flex: 1; min-width: 0; display: grid; }
+.rand-coada .sus-t { font: 500 12px/1.3 'Rubik', sans-serif; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rand-coada .jos-t { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rand-coada.mai-mult { justify-content: center; color: var(--text-3); font-size: 13.5px; }
+.tip-ic { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font: 600 14px 'Rubik', sans-serif; }
+.tip-ic.a { background: var(--bine-fond); color: var(--bine); }
+.tip-ic.i { background: var(--neutru-fond); color: var(--accent); }
+.tip-ic.q { background: var(--atentie-fond); color: var(--atentie); }
+.tip-ic.m { background: var(--neutru-fond); color: var(--serie-2); }
+.tip-ic.f { background: var(--rau-fond); color: var(--rau); }
+.sag { color: var(--text-3); flex: none; }
+.rand-plat { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; padding: 12px 14px;
+  border-radius: 14px; background: var(--foaie); border: 1px solid var(--grila); color: inherit; text-decoration: none; font-size: 14px; }
+.butoane-mici { display: inline-flex; gap: 6px; flex: none; }
+
+body.in-decizii .voce-fab { display: none; }
+body.in-decizii main { padding-bottom: 16px; }
+.decide { display: flex; flex-direction: column; min-height: calc(100vh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.progres-d { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12.5px; color: var(--text-2); }
+.progres-d .bara { flex: 1; height: 6px; overflow: hidden; border-radius: 3px; background: var(--grila); }
+.progres-d .bara i { display: block; height: 100%; background: var(--lime); transition: width 0.25s; }
+.inchide-deck { flex: none; padding: 6px 2px; border: 0; background: none; color: var(--text-3); font-size: 13px; }
+.decizie { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 20px; background: var(--foaie);
+  border: 1px solid var(--grila); box-shadow: var(--umbra); animation: intra 0.18s ease-out; }
+@keyframes intra { from { opacity: 0; transform: translateY(8px); } }
+.decizie .cap { display: flex; flex-wrap: wrap; gap: 6px; }
+.decizie h3 { font-size: 20px; line-height: 1.28; overflow-wrap: anywhere; }
+.decizie .valoare-mare { font: 600 26px/1.15 'Rubik', sans-serif; font-variant-numeric: tabular-nums; }
+.decizie .valoare-mare .unit { margin-left: 6px; font-size: 14px; font-weight: 500; color: var(--text-3); }
+.decizie .de-ce { font-size: 14.5px; line-height: 1.45; color: var(--text-2); overflow-wrap: anywhere; }
+.decizie .de-ce.limitat { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.decizie .reco { padding: 11px 12px; border-radius: 14px; background: var(--bine-fond); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.decizie .reco b { display: block; margin-bottom: 2px; font-size: 12px; color: var(--bine); }
+.decizie .reco.rau { background: var(--rau-fond); }
+.decizie .reco.rau b { color: var(--rau); }
+.decizie .reco.atentie { background: var(--atentie-fond); }
+.decizie .reco.atentie b { color: var(--atentie); }
+.bula-wa { padding: 11px 12px; border-radius: 14px 14px 4px 14px; background: var(--bine-fond); font-size: 14px; line-height: 1.45;
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+.detalii-buton { align-self: flex-start; padding: 2px 0; border: 0; background: none; color: var(--text-3); font-size: 13px; }
+.detalii-corp { font-size: 13.5px; color: var(--text-2); overflow-wrap: anywhere; }
+.butoane-d { margin-top: auto; padding-top: 6px; display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 8px; }
+.butoane-d button { min-height: 56px; padding: 8px 6px; border-radius: 14px; border: 1.5px solid var(--grila); background: var(--foaie);
+  color: var(--text); font: 600 15px/1.15 'Rubik', sans-serif; }
+.butoane-d button:active { transform: scale(0.97); }
+.butoane-d .nu { color: var(--rau); border-color: var(--rau-fond); }
+.butoane-d .gri { color: var(--text-2); font-size: 14px; }
+.butoane-d .da { background: var(--lime); border-color: var(--lime); color: var(--bleumarin); }
+.butoane-d .da.atentie { background: var(--atentie-fond); border-color: var(--atentie); color: var(--atentie); }
+.gata { display: grid; justify-items: center; gap: 10px; padding: 50px 10px; text-align: center; }
+.gata .bifa { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--bine-fond); color: var(--bine); font: 600 30px 'Rubik', sans-serif; }
+.gata .buton-mare { max-width: 320px; margin-top: 8px; }
+.anulare { position: fixed; left: 12px; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 61; margin: 0 auto; max-width: 560px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; overflow: hidden; padding: 8px 8px 8px 14px; border-radius: 14px;
+  background: var(--bleumarin); color: #fff; font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28); }
+body.in-decizii .anulare { bottom: calc(158px + env(safe-area-inset-bottom)); }   /* deasupra butoanelor; sus acoperea „Sari” */
+.anulare > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anulare button { flex: none; padding: 10px 8px; border: 0; background: none; color: var(--lime); font: 600 14.5px 'Rubik', sans-serif; }
+.anulare .timp { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--lime); animation: scade 5s linear forwards; }
+@keyframes scade { from { width: 100%; } to { width: 0; } }
+.buton-legatura { display: block; margin: 12px auto 0; padding: 6px; border: 0; background: none; color: var(--accent); font-size: 13.5px; }
+.spatiu-sus { margin-top: 14px; }
+.id-st { white-space: nowrap; }
+body.in-decizii .toast { bottom: calc(158px + env(safe-area-inset-bottom)); }
+.sari-deck { flex: none; padding: 6px 4px; border: 0; background: none; color: var(--accent); font: 500 13.5px 'Rubik', sans-serif; }
+.inchide-deck { font-size: 16px; padding: 6px 6px; }
+.decizie h3.lung { font-size: 16.5px; line-height: 1.38; }
+/* butoanele stau mereu jos, sub deget, și la cardurile lungi */
+.butoane-d { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 2; background: var(--foaie); padding-bottom: 2px; }
+.lista.aplicate li > .buton, .lista.aplicate li > .butoane-mici { flex: none; }
+.lista.aplicate li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
